@@ -83,6 +83,7 @@ class TS850Radio(KenwoodLiveRadio):
         rf.valid_modes = list(TS850_MODES.keys())
         rf.valid_skips = TS850_SKIP
         rf.valid_tmodes = TS850_TMODES
+        rf.valid_tones = list(self._kenwood_valid_tones)
 
         return rf
 

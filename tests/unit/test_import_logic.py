@@ -297,6 +297,179 @@ class ImportFieldTests(base.BaseTest):
         self.assertRaises(import_logic.DestNotCompatible,
                           import_logic._import_tone, radio, src_rf, mem)
 
+    def test_import_unused_ctone_to_kenwood_thf6a(self):
+        from chirp.drivers import generic_csv, kenwood_live
+        src = generic_csv.CSVRadio(None)
+        src.load_from(
+            'Location,Name,Frequency,Duplex,Offset,Tone,rToneFreq,cToneFreq,'
+            'DtcsCode,DtcsPolarity,Mode,TStep,Skip,Comment,URCALL,RPT1CALL,'
+            'RPT2CALL\n'
+            '72,CARLA10L,443.475000,+,5.000000,Tone,173.8,165.5,023,NN,FM,'
+            '5.00,,,,,\n'
+        )
+        dst = kenwood_live.THF6ARadio(None)
+        self.assertNotIn(165.5, dst.get_features().valid_tones)
+        mem = import_logic.import_mem(dst, src.get_features(),
+                                      src.get_memory(72))
+        self.assertEqual('Tone', mem.tmode)
+        self.assertEqual(173.8, mem.rtone)
+        self.assertIn(mem.ctone, dst.get_features().valid_tones)
+        spec = dst._make_mem_spec(mem)
+        self.assertIsInstance(spec, tuple)
+
+    def test_import_tmv7_excludes_69_3(self):
+        from chirp.drivers import kenwood_live
+        for cls in (kenwood_live.TMV7Radio, kenwood_live.TMV7RadioVHF,
+                    kenwood_live.TMV7RadioUHF, kenwood_live.TMG707Radio):
+            radio = cls(None)
+            self.assertNotIn(69.3, radio.get_features().valid_tones)
+
+        dst = kenwood_live.TMV7Radio(None)
+        src_rf = chirp_common.RadioFeatures()
+        src_rf.has_ctone = True
+
+        mem = chirp_common.Memory()
+        mem.freq = 146520000
+        mem.tmode = 'Tone'
+        mem.rtone = 88.5
+        mem.ctone = 69.3
+        imported = import_logic.import_mem(dst, src_rf, mem)
+        self.assertEqual(88.5, imported.rtone)
+        self.assertIn(imported.ctone, dst.get_features().valid_tones)
+
+        bad = chirp_common.Memory()
+        bad.freq = 146520000
+        bad.tmode = 'Tone'
+        bad.rtone = 69.3
+        bad.ctone = 88.5
+        self.assertRaises(import_logic.DestNotCompatible,
+                          import_logic.import_mem, dst, src_rf, bad)
+
+    def test_kenwood_ts_valid_tones(self):
+        from chirp.drivers import kenwood_live, ts850
+        for cls in (kenwood_live.TS590Radio, kenwood_live.TS480Radio):
+            rf = cls(None).get_features()
+            self.assertNotIn(165.5, rf.valid_tones)
+            self.assertIn(88.5, rf.valid_tones)
+        rf850 = ts850.TS850Radio(None).get_features()
+        self.assertNotIn(165.5, rf850.valid_tones)
+        self.assertNotIn(69.3, rf850.valid_tones)
+
+    def test_import_cross_tone_sanitization(self):
+        from chirp.drivers import kenwood_live
+        dst = kenwood_live.THF6ARadio(None)
+        dst_rf = dst.get_features()
+        src_rf = chirp_common.RadioFeatures()
+        src_rf.has_ctone = True
+        src_rf.has_cross = True
+
+        class CrossRadio(FakeRadio):
+            def get_features(self):
+                rf = super().get_features()
+                rf.has_cross = True
+                rf.valid_tmodes = ['', 'Tone', 'TSQL', 'DTCS', 'Cross']
+                rf.valid_cross_modes = [
+                    'Tone->Tone', 'Tone->DTCS', 'DTCS->Tone',
+                    '->Tone', 'DTCS->DTCS']
+                rf.valid_tones = dst_rf.valid_tones
+                return rf
+
+        cross_dst = CrossRadio(None)
+
+        # Tone->DTCS: rtone active, ctone inactive
+        mem = chirp_common.Memory()
+        mem.freq = 146520000
+        mem.tmode = 'Cross'
+        mem.cross_mode = 'Tone->DTCS'
+        mem.rtone = 173.8
+        mem.ctone = 165.5
+        res = import_logic.import_mem(cross_dst, src_rf, mem)
+        self.assertEqual(173.8, res.rtone)
+        self.assertEqual(173.8, res.ctone)
+
+        # DTCS->Tone and ->Tone: rtone inactive, ctone active
+        for cmode in ('DTCS->Tone', '->Tone'):
+            mem = chirp_common.Memory()
+            mem.freq = 146520000
+            mem.tmode = 'Cross'
+            mem.cross_mode = cmode
+            mem.rtone = 165.5
+            mem.ctone = 173.8
+            res = import_logic.import_mem(cross_dst, src_rf, mem)
+            self.assertEqual(173.8, res.rtone)
+            self.assertEqual(173.8, res.ctone)
+
+        # DTCS->DTCS: both inactive
+        mem = chirp_common.Memory()
+        mem.freq = 146520000
+        mem.tmode = 'Cross'
+        mem.cross_mode = 'DTCS->DTCS'
+        mem.rtone = 165.5
+        mem.ctone = 165.5
+        res = import_logic.import_mem(cross_dst, src_rf, mem)
+        self.assertEqual(88.5, res.rtone)
+        self.assertEqual(88.5, res.ctone)
+
+        # Active invalid tones must still be rejected
+        for cmode, rtone, ctone in (
+                ('Tone->Tone', 88.5, 165.5),
+                ('Tone->DTCS', 165.5, 88.5),
+                ('->Tone', 88.5, 165.5)):
+            bad = chirp_common.Memory()
+            bad.freq = 146520000
+            bad.tmode = 'Cross'
+            bad.cross_mode = cmode
+            bad.rtone = rtone
+            bad.ctone = ctone
+            self.assertRaises(import_logic.DestNotCompatible,
+                              import_logic.import_mem,
+                              cross_dst, src_rf, bad)
+
+    def test_import_no_ctone_sanitizes_unused_tones(self):
+        from chirp.drivers import kenwood_live
+        valid_tones = kenwood_live.THF6ARadio(None).get_features().valid_tones
+
+        class NoCtoneRadio(FakeRadio):
+            def get_features(self):
+                rf = super().get_features()
+                rf.has_ctone = False
+                rf.valid_tmodes = ['', 'Tone', 'TSQL', 'DTCS']
+                rf.valid_tones = valid_tones
+                return rf
+
+        dst = NoCtoneRadio(None)
+        src_rf = chirp_common.RadioFeatures()
+        src_rf.has_ctone = True
+
+        # Tone mode: unused ctone sanitized, active rtone preserved
+        mem = chirp_common.Memory()
+        mem.freq = 146520000
+        mem.tmode = 'Tone'
+        mem.rtone = 173.8
+        mem.ctone = 165.5
+        res = import_logic.import_mem(dst, src_rf, mem)
+        self.assertEqual(173.8, res.rtone)
+        self.assertEqual(173.8, res.ctone)
+
+        # Tone mode: invalid active rtone still rejected
+        bad = chirp_common.Memory()
+        bad.freq = 146520000
+        bad.tmode = 'Tone'
+        bad.rtone = 165.5
+        bad.ctone = 88.5
+        self.assertRaises(import_logic.DestNotCompatible,
+                          import_logic.import_mem, dst, src_rf, bad)
+
+        # DTCS mode: both unused tones sanitized
+        mem = chirp_common.Memory()
+        mem.freq = 146520000
+        mem.tmode = 'DTCS'
+        mem.rtone = 165.5
+        mem.ctone = 165.5
+        res = import_logic.import_mem(dst, src_rf, mem)
+        self.assertEqual(88.5, res.rtone)
+        self.assertEqual(88.5, res.ctone)
+
     def test_import_dtcs_diffA_dtcs(self):
         radio = FakeRadio(None)
         src_rf = chirp_common.RadioFeatures()

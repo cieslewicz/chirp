@@ -140,7 +140,7 @@ def _import_tone(dst_radio, srcrf, mem):
     # ctone). If we're importing to or from radios with differing models,
     # do the conversion here.
 
-    if mem.tmode == "":
+    if mem.tmode in ("", "DTCS"):
         pass
     elif srcrf.has_ctone and not dstrf.has_ctone:
         # If copying from a radio with separate rtone/ctone to a radio
@@ -149,7 +149,7 @@ def _import_tone(dst_radio, srcrf, mem):
             raise DestNotCompatible(
                 _("Destination does not support tone frequency %s") %
                 mem.rtone)
-        if mem.ctone not in dstrf.valid_tones:
+        if mem.tmode != "Tone" and mem.ctone not in dstrf.valid_tones:
             raise DestNotCompatible(
                 _("Destination does not support tone frequency %s") %
                 mem.ctone)
@@ -160,6 +160,34 @@ def _import_tone(dst_radio, srcrf, mem):
         # with it, set the dest ctone to the src rtone
         if mem.tmode == "TSQL":
             mem.ctone = mem.rtone
+
+    # Sanitize unused tone values so destinations with a narrower valid_tones
+    # table (e.g. Kenwood radios lacking 165.5 Hz) don't fail on an inactive
+    # tone field.
+    if dstrf.valid_tones:
+        default_tone = (88.5 if 88.5 in dstrf.valid_tones
+                        else dstrf.valid_tones[0])
+        if mem.tmode in ("", "DTCS"):
+            if mem.rtone not in dstrf.valid_tones:
+                mem.rtone = default_tone
+            if mem.ctone not in dstrf.valid_tones:
+                mem.ctone = default_tone
+        elif mem.tmode == "Tone" and mem.ctone not in dstrf.valid_tones:
+            mem.ctone = (mem.rtone if mem.rtone in dstrf.valid_tones
+                         else default_tone)
+        elif (mem.tmode == "TSQL" and dstrf.has_ctone and
+              mem.rtone not in dstrf.valid_tones):
+            mem.rtone = (mem.ctone if mem.ctone in dstrf.valid_tones
+                         else default_tone)
+        elif mem.tmode == "Cross":
+            tx_tone = mem.cross_mode.startswith("Tone->")
+            rx_tone = mem.cross_mode.endswith("->Tone")
+            if not tx_tone and mem.rtone not in dstrf.valid_tones:
+                mem.rtone = (mem.ctone if mem.ctone in dstrf.valid_tones
+                             else default_tone)
+            if not rx_tone and mem.ctone not in dstrf.valid_tones:
+                mem.ctone = (mem.rtone if mem.rtone in dstrf.valid_tones
+                             else default_tone)
 
 
 def _import_dtcs(dst_radio, srcrf, mem):

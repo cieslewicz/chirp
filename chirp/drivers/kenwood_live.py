@@ -405,6 +405,7 @@ class TMV7Radio(KenwoodOldLiveRadio):
         rf.has_tuning_step = False
         rf.valid_modes = ["FM"]
         rf.valid_tmodes = ["", "Tone", "TSQL"]
+        rf.valid_tones = [t for t in self._kenwood_valid_tones if t != 69.3]
         rf.valid_characters = chirp_common.CHARSET_ALPHANUMERIC
         rf.valid_name_length = 7
         rf.valid_tuning_steps = STEPS
@@ -986,6 +987,7 @@ class THF6ARadio(KenwoodLiveRadio):
         rf.can_odd_split = True
         rf.valid_modes = list(THF6_MODES)
         rf.valid_tmodes = ["", "Tone", "TSQL", "DTCS"]
+        rf.valid_tones = list(self._kenwood_valid_tones)
         rf.valid_tuning_steps = list(THF6A_STEPS)
         rf.valid_bands = [(1000, 1300000000)]
         rf.valid_skips = ["", "S"]
@@ -1185,6 +1187,7 @@ class TMD710Radio(KenwoodLiveRadio):
         rf.has_dtcs_polarity = False
         rf.has_bank = False
         rf.valid_tmodes = ["", "Tone", "TSQL", "DTCS"]
+        rf.valid_tones = list(self._kenwood_valid_tones)
         rf.valid_modes = D710_MODES
         rf.valid_duplexes = D710_DUPLEX
         rf.valid_tuning_steps = D710_STEPS
@@ -1349,6 +1352,7 @@ class THD74Radio(TMD710Radio):
         rf.valid_modes = self.MODES
         rf.valid_cross_modes = self.CROSS_MODES
         rf.valid_tmodes = ['', 'Tone', 'TSQL', 'DTCS', 'Cross']
+        rf.valid_tones = list(chirp_common.TONES)
         rf.has_name = False  # Radio has it, but no command to retrieve
         rf.has_cross = True
         return rf
@@ -1491,6 +1495,7 @@ class THK2Radio(KenwoodLiveRadio):
         rf.has_bank = False
         rf.has_tuning_step = False
         rf.valid_tmodes = ["", "Tone", "TSQL", "DTCS"]
+        rf.valid_tones = list(self._kenwood_valid_tones)
         rf.valid_modes = THK2_MODES
         rf.valid_duplexes = THK2_DUPLEX
         rf.valid_characters = THK2_CHARS
@@ -1579,6 +1584,7 @@ class TM271Radio(THK2Radio):
         rf.has_tuning_step = False
         rf.has_name = self._has_name
         rf.valid_tmodes = ["", "Tone", "TSQL", "DTCS"]
+        rf.valid_tones = list(self._kenwood_valid_tones)
         rf.valid_modes = THK2_MODES
         rf.valid_duplexes = THK2_DUPLEX
         rf.valid_characters = THK2_CHARS
@@ -1682,6 +1688,7 @@ class TS590Radio(KenwoodLiveRadio):
         rf.valid_modes = self._modes
         rf.valid_skips = ["", "S"]
         rf.valid_tmodes = ["", "Tone", "TSQL", "Cross"]
+        rf.valid_tones = list(KENWOOD_TONES)
         rf.valid_cross_modes = ["Tone->Tone", "->Tone"]
         rf.valid_name_length = 8    # 8 character channel names
 
@@ -1871,6 +1878,7 @@ class TS480Radio(KenwoodLiveRadio):
         rf.valid_modes = self._modes
         rf.valid_skips = ["", "S"]
         rf.valid_tmodes = ["", "Tone", "TSQL", "Cross"]
+        rf.valid_tones = list(KENWOOD_TONES)
         rf.valid_cross_modes = ["Tone->Tone", "->Tone"]
         rf.valid_name_length = 8    # 8 character channel names
         rf.valid_tuning_steps = self._tsteps
