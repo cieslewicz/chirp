@@ -248,8 +248,8 @@ class CSVRadio(chirp_common.FileBackedRadio):
                     LOG.debug('Line %i did not contain a valid memory',
                               lineno)
                     continue
-                if mem.number is None:
-                    raise Exception("Invalid Location field" % lineno)
+                if mem.number is None or mem.number < 0:
+                    raise Exception("Invalid Location field")
             except Exception as e:
                 LOG.error(_("Line %i: %s"), lineno, e)
                 self.errors.append("Line %i: %s" % (lineno, e))

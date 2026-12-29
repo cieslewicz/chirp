@@ -6,6 +6,7 @@ import ddt
 
 from chirp import chirp_common
 from chirp import directory
+from chirp import errors
 from chirp.drivers import generic_csv
 
 CHIRP_CSV_LEGACY = (
@@ -232,6 +233,43 @@ class TestCSV(unittest.TestCase):
         # its internal state and the following assertion will fail.
         m.name = 'bar'
         self.assertEqual('foo', radio.get_memory(0).name)
+
+    def test_negative_location_rejected(self):
+        data = (
+            'Location,Name,Frequency\n'
+            '999,KEEP,146.520000\n'
+            '-1,OTHER,446.000000\n'
+        )
+        radio = generic_csv.CSVRadio(None)
+        radio.load_from(data)
+        self.assertEqual(['Line 3: Invalid Location field'], radio.errors)
+        m = radio.get_memory(999)
+        self.assertEqual(999, m.number)
+        self.assertEqual('KEEP', m.name)
+        self.assertEqual(146520000, m.freq)
+
+    def test_only_invalid_locations_raises(self):
+        data = (
+            'Location,Name,Frequency\n'
+            '-1,BAD1,146.520000\n'
+            ',BAD2,446.000000\n'
+        )
+        radio = generic_csv.CSVRadio(None)
+        with self.assertRaises(errors.InvalidDataError):
+            radio.load_from(data)
+        self.assertEqual(2, len(radio.errors))
+
+    def test_blank_location_recorded_as_error(self):
+        data = (
+            'Location,Name,Frequency\n'
+            '1,KEEP,146.520000\n'
+            ',BAD,446.000000\n'
+        )
+        radio = generic_csv.CSVRadio(None)
+        radio.load_from(data)
+        self.assertEqual(1, len(radio.errors))
+        self.assertIn('Invalid Location', radio.errors[0])
+        self.assertEqual('KEEP', radio.get_memory(1).name)
 
 
 @ddt.ddt
