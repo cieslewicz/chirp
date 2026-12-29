@@ -271,6 +271,21 @@ class TestCSV(unittest.TestCase):
         self.assertIn('Invalid Location', radio.errors[0])
         self.assertEqual('KEEP', radio.get_memory(1).name)
 
+    def test_trailing_comment_after_last_channel_999(self):
+        data = (
+            '# start\n'
+            'Location,Name,Frequency\n'
+            '999,END,146.520000\n'
+            '# end\n'
+        )
+        for cls in (generic_csv.CSVRadio, generic_csv.TSVRadio):
+            radio = cls(None)
+            radio.load_from(data.replace(',', cls.SEPCHAR))
+            out_lines = radio.as_string().splitlines()
+            self.assertEqual('# start', out_lines[0])
+            self.assertEqual('# end', out_lines[-1])
+            self.assertEqual(1, out_lines.count('# end'))
+
 
 @ddt.ddt
 class RTCSV(unittest.TestCase):

@@ -293,6 +293,9 @@ class CSVRadio(chirp_common.FileBackedRadio):
                 comments.pop(0)
             write_memory(writer, mem)
 
+        for _index, comment in comments:
+            writer.writerow([comment])
+
     def as_string(self):
         string = io.StringIO(newline='')
         self._write_to(string)
