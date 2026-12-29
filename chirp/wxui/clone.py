@@ -521,8 +521,6 @@ class ChirpCloneDialog(wx.Dialog):
 
         if not self.ports:
             LOG.warning('No ports available; action will be disabled')
-        okay_btn = self.FindWindowById(self.GetAffirmativeId())
-        okay_btn.Enable(bool(self.ports))
 
         self._port.SetItems([x[1] for x in self.ports] +
                             [CUSTOM, HELPME])
@@ -538,6 +536,7 @@ class ChirpCloneDialog(wx.Dialog):
                 port = '(no ports available)'
             LOG.warning('Last port %r is unavailable, defaulting to %s',
                         select, port)
+        self._update_ok_button()
 
     def get_selected_port(self):
         selected = self._port.GetStringSelection()
@@ -644,12 +643,39 @@ class ChirpCloneDialog(wx.Dialog):
             okay_btn.Enable(False)
             return
         self._persist_choices()
-        okay_btn.Enable(True)
+        self._update_ok_button()
+
+    def _has_valid_model(self):
+        model = getattr(self, '_model', None)
+        model_choices = getattr(self, '_model_choices', None)
+        vendor_ctrl = getattr(self, '_vendor', None)
+        if not model or not model_choices or not vendor_ctrl:
+            return False
+        vendor = vendor_ctrl.GetStringSelection()
+        model_idx = model.GetSelection()
+        return (bool(vendor) and
+                model_idx != wx.NOT_FOUND and
+                0 <= model_idx < len(model_choices))
+
+    def _has_valid_port(self):
+        if not getattr(self, 'ports', None):
+            return False
+        port_ctrl = getattr(self, '_port', None)
+        if not port_ctrl:
+            return False
+        selected = port_ctrl.GetStringSelection()
+        if selected in (CUSTOM, HELPME):
+            return False
+        return not is_prolific_warning(selected)
+
+    def _update_ok_button(self):
+        okay_btn = self.FindWindowById(self.GetAffirmativeId())
+        okay_btn.Enable(self._has_valid_port() and self._has_valid_model())
 
     def _select_vendor(self, vendor):
         display_models = []
         actual_models = []
-        for rclass in self._vendors[vendor]:
+        for rclass in self._vendors.get(vendor, []):
             display = model_value(rclass)
             actual_models.append(display)
             detected = get_model_label(rclass)
@@ -659,7 +685,8 @@ class ChirpCloneDialog(wx.Dialog):
 
         self._model_choices = actual_models
         self._model.Set(display_models)
-        self._model.SetSelection(0)
+        if display_models:
+            self._model.SetSelection(0)
 
     def _do_recent(self):
         recent = CONF.get('recent_models', 'state')
@@ -710,16 +737,19 @@ class ChirpCloneDialog(wx.Dialog):
         self._select_vendor(event.GetString())
         self._persist_choices()
         self._select_port_for_model()
+        self._update_ok_button()
 
     def _selected_model(self, event):
         self._persist_choices()
         self._select_port_for_model()
+        self._update_ok_button()
 
     def select_vendor_model(self, vendor, model):
         self._vendor.SetSelection(self._vendor.GetItems().index(vendor))
         self._select_vendor(vendor)
         self._model.SetSelection(self._model_choices.index(model))
         self._select_port_for_model()
+        self._update_ok_button()
 
     def _select_port_for_model(self):
         vendor = self._vendor.GetStringSelection()
@@ -778,8 +808,12 @@ class ChirpCloneDialog(wx.Dialog):
     def get_selected_rclass(self):
         vendor = self._vendor.GetStringSelection()
         model = self._model.GetSelection()
-        LOG.debug('Selected %r' % self._vendors[vendor][model])
-        return self._vendors[vendor][model]
+        models = self._vendors.get(vendor, [])
+        if (not vendor or model == wx.NOT_FOUND or
+                not (0 <= model < len(models))):
+            raise ValueError('No radio model selected')
+        LOG.debug('Selected %r' % models[model])
+        return models[model]
 
     def _action(self, event):
         id = event.GetEventObject().GetId()
@@ -826,7 +860,7 @@ class ChirpDownloadDialog(ChirpCloneDialog):
             else:
                 LOG.info('User accepted experimental risk for %s',
                          rclass)
-                self.FindWindowById(wx.ID_OK).Enable()
+                self._update_ok_button()
 
     def _actual_action(self, event):
         id = event.GetEventObject().GetId()
@@ -834,13 +868,13 @@ class ChirpDownloadDialog(ChirpCloneDialog):
             self._do_recent()
             return
 
+        rclass = self.get_selected_rclass()
         self._persist_choices()
         self.disable_model_select()
         self.disable_running()
 
         port = self.get_selected_port()
         LOG.debug('Using port %r' % port)
-        rclass = self.get_selected_rclass()
 
         prompts = rclass.get_prompts()
         if prompts.info:
@@ -907,17 +941,23 @@ class ChirpDownloadDialog(ChirpCloneDialog):
 
     def _persist_choices(self):
         # On download, persist the selections from the actual UI boxes
-        CONF.set('last_vendor', self._vendor.GetStringSelection(), 'state')
-        CONF.set('last_model', self._model_choices[self._model.GetSelection()],
-                 'state')
         CONF.set('last_port', self.get_selected_port(), 'state')
+        model_idx = self._model.GetSelection()
+        if (model_idx == wx.NOT_FOUND or
+                not (0 <= model_idx < len(self._model_choices))):
+            return
+        vendor = self._vendor.GetStringSelection()
+        if not vendor:
+            return
+        model = self._model_choices[model_idx]
+        CONF.set('last_vendor', vendor, 'state')
+        CONF.set('last_model', model, 'state')
         recent = CONF.get('recent_models', 'state')
         if recent:
             recent = recent.split(';')
         else:
             recent = []
-        modelstr = '%s:%s' % (self._vendor.GetStringSelection(),
-                              self._model_choices[self._model.GetSelection()])
+        modelstr = '%s:%s' % (vendor, model)
         if modelstr in recent:
             recent.remove(modelstr)
         recent.insert(0, modelstr)

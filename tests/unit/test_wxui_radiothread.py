@@ -1,3 +1,5 @@
+import collections
+import importlib
 import os
 import sys
 import textwrap
@@ -8,6 +10,9 @@ from unittest import mock
 import ddt
 
 sys.modules['wx'] = wx = mock.MagicMock()
+wx.NOT_FOUND = -1
+wx.Dialog = type('Dialog', (), {})
+wx.Panel = type('Panel', (), {})
 sys.modules['wx.html'] = mock.MagicMock()
 sys.modules['wx.lib'] = mock.MagicMock()
 sys.modules['wx.lib.scrolledpanel'] = mock.MagicMock()
@@ -22,6 +27,10 @@ from tests.unit import base  # noqa
 from chirp import chirp_common  # noqa
 from chirp import directory  # noqa
 from chirp.wxui import clone  # noqa
+if not isinstance(clone.ChirpCloneDialog, type):
+    clone.wx.Dialog = wx.Dialog
+    clone.wx.Panel = wx.Panel
+    importlib.reload(clone)
 from chirp.wxui import config  # noqa
 from chirp.wxui import radiothread  # noqa
 
@@ -170,6 +179,81 @@ class TestClone(base.BaseTest):
             label = clone.get_model_label(rclass)
             self.assertLessEqual(len(label), 32,
                                  'Label %r is too long' % label)
+
+    def test_download_persist_choices_not_found_and_empty_vendor(self):
+        dlg = clone.ChirpDownloadDialog.__new__(clone.ChirpDownloadDialog)
+        dlg.get_selected_port = mock.MagicMock(return_value='/dev/ttyUSB0')
+        dlg._model = mock.MagicMock()
+        dlg._vendor = mock.MagicMock()
+
+        with mock.patch.object(clone.wx, 'NOT_FOUND', -1), \
+                mock.patch.object(clone, 'CONF') as conf:
+            # Empty model choices with wx.NOT_FOUND
+            dlg._model_choices = []
+            dlg._model.GetSelection.return_value = -1
+            dlg._vendor.GetStringSelection.return_value = 'Baofeng'
+            dlg._persist_choices()
+            conf.set.assert_called_once_with(
+                'last_port', '/dev/ttyUSB0', 'state')
+
+            # Non-empty model choices with wx.NOT_FOUND (-1)
+            conf.reset_mock()
+            dlg._model_choices = ['UV-5R']
+            dlg._model.GetSelection.return_value = -1
+            dlg._persist_choices()
+            conf.set.assert_called_once_with(
+                'last_port', '/dev/ttyUSB0', 'state')
+
+            # Valid model index but empty vendor
+            conf.reset_mock()
+            dlg._model.GetSelection.return_value = 0
+            dlg._vendor.GetStringSelection.return_value = ''
+            dlg._persist_choices()
+            conf.set.assert_called_once_with(
+                'last_port', '/dev/ttyUSB0', 'state')
+
+    def test_selected_port_ok_button_requires_valid_model(self):
+        dlg = clone.ChirpCloneDialog.__new__(clone.ChirpCloneDialog)
+        dlg._port = mock.MagicMock()
+        dlg._port.GetStringSelection.return_value = '/dev/ttyUSB0'
+        dlg.ports = [('/dev/ttyUSB0', 'ttyUSB0')]
+        dlg._persist_choices = mock.MagicMock()
+        okay_btn = mock.MagicMock()
+        dlg.FindWindowById = mock.MagicMock(return_value=okay_btn)
+        dlg.GetAffirmativeId = mock.MagicMock(return_value=1)
+        dlg._vendor = mock.MagicMock()
+        dlg._model = mock.MagicMock()
+
+        with mock.patch.object(clone.wx, 'NOT_FOUND', -1):
+            dlg._vendor.GetStringSelection.return_value = ''
+            dlg._model.GetSelection.return_value = -1
+            dlg._model_choices = []
+            dlg._selected_port(mock.MagicMock())
+            okay_btn.Enable.assert_called_with(False)
+
+            okay_btn.Enable.reset_mock()
+            dlg._vendor.GetStringSelection.return_value = 'Baofeng'
+            dlg._model_choices = ['UV-5R']
+            dlg._model.GetSelection.return_value = 0
+            dlg._selected_port(mock.MagicMock())
+            okay_btn.Enable.assert_called_with(True)
+
+    def test_get_selected_rclass_invalid_selection(self):
+        dlg = clone.ChirpCloneDialog.__new__(clone.ChirpCloneDialog)
+        dlg._vendors = collections.defaultdict(list)
+        dlg._vendors['Baofeng'] = [mock.MagicMock()]
+        dlg._vendor = mock.MagicMock()
+        dlg._model = mock.MagicMock()
+
+        with mock.patch.object(clone.wx, 'NOT_FOUND', -1):
+            dlg._vendor.GetStringSelection.return_value = ''
+            dlg._model.GetSelection.return_value = 0
+            self.assertRaises(ValueError, dlg.get_selected_rclass)
+            self.assertNotIn('', dlg._vendors)
+
+            dlg._vendor.GetStringSelection.return_value = 'Baofeng'
+            dlg._model.GetSelection.return_value = -1
+            self.assertRaises(ValueError, dlg.get_selected_rclass)
 
 
 class TestException(Exception):
