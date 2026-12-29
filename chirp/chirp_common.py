@@ -504,7 +504,7 @@ class Memory:
             raise errors.InvalidDataError("CSV format error " +
                                           "(14 columns expected)")
 
-        if vals[10] == "DV":
+        if len(vals) > 12 and vals[12] == "DV":
             mem = DVMemory()
         else:
             mem = Memory()
@@ -623,21 +623,7 @@ class DVMemory(Memory):
         return string
 
     def to_csv(self):
-        return [
-            "%i" % self.number,
-            "%s" % self.name,
-            format_freq(self.freq),
-            "%s" % self.duplex,
-            format_freq(self.offset),
-            "%s" % self.tmode,
-            "%.1f" % self.rtone,
-            "%.1f" % self.ctone,
-            "%03i" % self.dtcs,
-            "%s" % self.dtcs_polarity,
-            "%s" % self.mode,
-            "%.2f" % self.tuning_step,
-            "%s" % self.skip,
-            "%s" % self.comment,
+        return Memory.to_csv(self)[:-4] + [
             "%s" % self.dv_urcall,
             "%s" % self.dv_rpt1call,
             "%s" % self.dv_rpt2call,
@@ -646,11 +632,16 @@ class DVMemory(Memory):
     def really_from_csv(self, vals):
         Memory.really_from_csv(self, vals)
 
-        self.dv_urcall = vals[15].rstrip()[:8]
-        self.dv_rpt1call = vals[16].rstrip()[:8]
-        self.dv_rpt2call = vals[17].rstrip()[:8]
+        if len(vals) > 17:
+            urcall = vals[17].rstrip()[:8]
+            if urcall:
+                self.dv_urcall = urcall
+        if len(vals) > 18:
+            self.dv_rpt1call = vals[18].rstrip()[:8]
+        if len(vals) > 19:
+            self.dv_rpt2call = vals[19].rstrip()[:8]
         try:
-            self.dv_code = int(vals[18].strip())
+            self.dv_code = int(vals[20].strip())
         except Exception:
             self.dv_code = 0
 

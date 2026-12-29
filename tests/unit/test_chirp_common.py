@@ -81,6 +81,22 @@ class TestUtilityFunctions(base.BaseTest):
         mem2 = chirp_common.Memory._from_csv(','.join(mem1.to_csv()))
         self.assertEqual(str(mem1), str(mem2))
 
+    def test_dv_mem_to_from_csv(self):
+        dv1 = chirp_common.DVMemory(4)
+        dv1.freq = 446000000
+        dv1.mode = 'DV'
+        dv1.dv_urcall = 'TEST'
+        dv1.dv_rpt1call = 'TEST1  B'
+        dv1.dv_rpt2call = 'TEST2  G'
+        dv1.dv_code = 42
+        dv2 = chirp_common.Memory._from_csv(','.join(dv1.to_csv()))
+        self.assertIsInstance(dv2, chirp_common.DVMemory)
+        self.assertEqual('DV', dv2.mode)
+        self.assertEqual('TEST', dv2.dv_urcall)
+        self.assertEqual('TEST1  B', dv2.dv_rpt1call)
+        self.assertEqual('TEST2  G', dv2.dv_rpt2call)
+        self.assertEqual(42, dv2.dv_code)
+
     def test_mem_from_text_rb1(self):
         text = '145.2500 	-0.6 MHz 	97.4 	OPEN'
         mem = chirp_common.mem_from_text(text)

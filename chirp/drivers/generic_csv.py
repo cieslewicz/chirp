@@ -81,6 +81,10 @@ class CSVRadio(chirp_common.FileBackedRadio):
         "Skip":          (str,   "skip"),
         "Power":         (chirp_common.parse_power, "power"),
         "Comment":       (str,   "comment"),
+        "URCALL":        (str,   "dv_urcall"),
+        "RPT1CALL":      (str,   "dv_rpt1call"),
+        "RPT2CALL":      (str,   "dv_rpt2call"),
+        "DVCODE":        (int,   "dv_code"),
         }
 
     def _blank(self, setDefault=False, max_memory=999):
@@ -176,14 +180,21 @@ class CSVRadio(chirp_common.FileBackedRadio):
                 typ, attr = self.ATTR_MAP[header]
             except KeyError:
                 continue
+            if not hasattr(mem, attr):
+                continue
             try:
                 val = get_datum_by_header(headers, line, header)
                 if not val and typ == int:
+                    if attr == "dv_code":
+                        continue
                     val = None
+                elif attr == "dv_urcall" and val == "":
+                    continue
+                elif attr in ("dv_urcall", "dv_rpt1call", "dv_rpt2call"):
+                    val = val.rstrip()[:8]
                 else:
                     val = typ(val)
-                if hasattr(mem, attr):
-                    setattr(mem, attr, val)
+                setattr(mem, attr, val)
             except OmittedHeaderError:
                 pass
             except Exception as e:

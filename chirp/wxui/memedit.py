@@ -2840,9 +2840,12 @@ class ChirpMemEdit(common.ChirpEditor, common.ChirpSyncEditor):
                 # We don't export specials
                 continue
             if not m.empty:
+                mem_cls = (chirp_common.DVMemory
+                           if isinstance(m, chirp_common.DVMemory)
+                           else chirp_common.Memory)
                 try:
                     m = import_logic.import_mem(r, self._features, m,
-                                                mem_cls=chirp_common.Memory)
+                                                mem_cls=mem_cls)
                 except import_logic.ImportError as e:
                     LOG.error('Failed to export memory %i: %s', m.number, e)
             r.set_memory(m)

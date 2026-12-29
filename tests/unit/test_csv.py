@@ -286,6 +286,60 @@ class TestCSV(unittest.TestCase):
             self.assertEqual('# end', out_lines[-1])
             self.assertEqual(1, out_lines.count('# end'))
 
+    def test_dv_roundtrip_csv_and_tsv(self):
+        for cls in (generic_csv.CSVRadio, generic_csv.TSVRadio):
+            radio = cls(None)
+            radio.clear()
+            fm = chirp_common.Memory(1)
+            fm.name = 'CONTROL'
+            fm.freq = 146520000
+            radio.set_memory(fm)
+
+            dv = chirp_common.DVMemory(4)
+            dv.name = 'DSTAR'
+            dv.freq = 446000000
+            dv.mode = 'DV'
+            dv.offset = 0
+            dv.comment = 'route'
+            dv.dv_urcall = 'TEST'
+            dv.dv_rpt1call = 'TEST1  B'
+            dv.dv_rpt2call = 'TEST2  G'
+            dv.dv_code = 42
+            radio.set_memory(dv)
+
+            text = radio.as_string()
+            copy = cls(None)
+            copy.clear()
+            copy.load_from(text)
+            self.assertEqual([], copy.errors)
+            self.assertEqual('CONTROL', copy.get_memory(1).name)
+            m = copy.get_memory(4)
+            self.assertIsInstance(m, chirp_common.DVMemory)
+            self.assertEqual('DSTAR', m.name)
+            self.assertEqual('DV', m.mode)
+            self.assertEqual('route', m.comment)
+            self.assertEqual('TEST', m.dv_urcall)
+            self.assertEqual('TEST1  B', m.dv_rpt1call)
+            self.assertEqual('TEST2  G', m.dv_rpt2call)
+            self.assertEqual(42, m.dv_code)
+
+    def test_dv_defaults_and_callsign_normalization(self):
+        data = (
+            'Location,Name,Frequency,Mode,URCALL,RPT1CALL,RPT2CALL,DVCODE\n'
+            '1,DSTAR,446.000000,DV,,TEST1  B   ,ABCDEFGHIJK,\n'
+        )
+        for cls in (generic_csv.CSVRadio, generic_csv.TSVRadio):
+            radio = cls(None)
+            radio.clear()
+            radio.load_from(data.replace(',', cls.SEPCHAR))
+            self.assertEqual([], radio.errors)
+            m = radio.get_memory(1)
+            self.assertIsInstance(m, chirp_common.DVMemory)
+            self.assertEqual('CQCQCQ', m.dv_urcall)
+            self.assertEqual('TEST1  B', m.dv_rpt1call)
+            self.assertEqual('ABCDEFGH', m.dv_rpt2call)
+            self.assertEqual(0, m.dv_code)
+
 
 @ddt.ddt
 class RTCSV(unittest.TestCase):
