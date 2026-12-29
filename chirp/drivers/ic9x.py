@@ -295,7 +295,7 @@ class IC9xRadio(icf.IcomLiveRadio):
             if banks[i] != cached_names[i]:
                 need_update = True
                 self.__bankcache[i] = banks[i]
-                LOG.dbeug("Updating %s: %s -> %s" %
+                LOG.debug("Updating %s: %s -> %s" %
                           (chr(i + ord("A")), cached_names[i], banks[i]))
 
         if need_update:

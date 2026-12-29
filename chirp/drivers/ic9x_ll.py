@@ -193,19 +193,23 @@ class IC92BankFrame(IC92Frame):
 
     def get_name(self):
         """Return the bank name"""
-        return self[1:]
+        return self[1:].decode("ascii", "replace")
 
     def get_identifier(self):
         """Return the letter for the bank (A-Z)"""
-        return self[0]
+        return self[0].decode("ascii", "replace")
 
     def set_name(self, name):
         """Set the bank name"""
+        if isinstance(name, str):
+            name = name.encode("ascii", "replace")
         self[1] = name[:8].ljust(8)
 
     def set_identifier(self, ident):
         """Set the letter for the bank (A-Z)"""
-        self[0] = ident[0]
+        if isinstance(ident, str):
+            ident = ident.encode("ascii", "replace")
+        self[0] = ident[:1]
 
 
 class IC92MemClearFrame(IC92Frame):
@@ -518,7 +522,7 @@ def set_banks(pipe, vfo, banks):
         bframe.set_name(banks[i])
 
         rframe = bframe.send(pipe)
-        if rframe.get_payload() != "\xfb":
+        if len(rframe.get_raw()) < 3 or rframe.get_raw()[2] != 0xfb:
             raise errors.InvalidDataError("Radio reported error")
 
 
