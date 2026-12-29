@@ -53,23 +53,28 @@ class TestMemEditExport(unittest.TestCase):
         editor._features.valid_tuning_steps = [5.0, 10.0, 12.5, 25.0]
         return editor
 
-    def test_export_to_file_preserves_dvmemory(self):
+    def test_export_to_file_skips_uncached_and_preserves_dvmemory(self):
         mem0 = chirp_common.Memory(0)
         mem0.freq = 146520000
         mem0.name = 'CALL'
-        dv1 = chirp_common.DVMemory(1)
-        dv1.freq = 145670000
-        dv1.name = 'DSTAR'
-        dv1.mode = 'DV'
-        dv1.dv_urcall = 'CQCQCQ'
-        dv1.dv_rpt1call = 'W1AW  B'
-        dv1.dv_rpt2call = 'W1AW  G'
-        dv1.dv_code = 7
-        editor = self._make_editor({0: mem0, 1: dv1}, 2, [])
+        dv2 = chirp_common.DVMemory(2)
+        dv2.freq = 145670000
+        dv2.name = 'DSTAR'
+        dv2.mode = 'DV'
+        dv2.dv_urcall = 'CQCQCQ'
+        dv2.dv_rpt1call = 'W1AW  B'
+        dv2.dv_rpt2call = 'W1AW  G'
+        dv2.dv_code = 7
+        editor = self._make_editor({0: mem0, 2: dv2}, 3, [])
 
         with tempfile.TemporaryDirectory() as tmpdir:
             csv_path = os.path.join(tmpdir, 'export.csv')
-            editor._export_to_file(csv_path)
+            with self.assertLogs(memedit.LOG, level='WARNING') as cm:
+                editor._export_to_file(csv_path)
+
+            self.assertTrue(
+                any('Skipped 1 unloaded memories during export' in msg
+                    for msg in cm.output))
 
             csv_radio = generic_csv.CSVRadio(csv_path)
             got0 = csv_radio.get_memory(0)
@@ -77,8 +82,24 @@ class TestMemEditExport(unittest.TestCase):
             self.assertFalse(isinstance(got0, chirp_common.DVMemory))
 
             got1 = csv_radio.get_memory(1)
-            self.assertIsInstance(got1, chirp_common.DVMemory)
-            self.assertEqual('CQCQCQ', got1.dv_urcall)
-            self.assertEqual('W1AW  B', got1.dv_rpt1call)
-            self.assertEqual('W1AW  G', got1.dv_rpt2call)
-            self.assertEqual(7, got1.dv_code)
+            self.assertTrue(got1.empty)
+
+            got2 = csv_radio.get_memory(2)
+            self.assertIsInstance(got2, chirp_common.DVMemory)
+            self.assertEqual('CQCQCQ', got2.dv_urcall)
+            self.assertEqual('W1AW  B', got2.dv_rpt1call)
+            self.assertEqual('W1AW  G', got2.dv_rpt2call)
+            self.assertEqual(7, got2.dv_code)
+
+    def test_get_selected_memories_skips_uncached(self):
+        mem0 = chirp_common.Memory(0)
+        mem0.freq = 146520000
+        mem2 = chirp_common.Memory(2)
+        mem2.freq = 146550000
+        editor = self._make_editor({0: mem0, 2: mem2}, 3, [0, 1, 2])
+
+        self.assertEqual([mem0, mem2], editor.get_selected_memories())
+
+        editor._grid.GetSelectedRows.return_value = []
+        self.assertEqual([mem0, mem2],
+                         editor.get_selected_memories(or_all=True))

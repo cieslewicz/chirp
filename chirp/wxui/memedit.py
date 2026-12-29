@@ -2826,16 +2826,20 @@ class ChirpMemEdit(common.ChirpEditor, common.ChirpSyncEditor):
 
         max_memory = 999
         for row in reversed(selected):
-            m = self._memory_cache[row]
-            if isinstance(m.number, int) and m.number >= 0:
+            m = self._memory_cache.get(row)
+            if m is not None and isinstance(m.number, int) and m.number >= 0:
                 max_memory = m.number
                 break
         r = generic_csv.CSVRadio(None, max_memory=max_memory)
         # The CSV driver defaults to a single non-empty memory at location
         # zero, so delete it before we go to export.
         r.erase_memory(0)
+        skipped = 0
         for row in selected:
-            m = self._memory_cache[row]
+            m = self._memory_cache.get(row)
+            if m is None:
+                skipped += 1
+                continue
             if not isinstance(m.number, int) or m.number < 0:
                 # We don't export specials
                 continue
@@ -2849,6 +2853,8 @@ class ChirpMemEdit(common.ChirpEditor, common.ChirpSyncEditor):
                 except import_logic.ImportError as e:
                     LOG.error('Failed to export memory %i: %s', m.number, e)
             r.set_memory(m)
+        if skipped > 0:
+            LOG.warning('Skipped %i unloaded memories during export', skipped)
         r.save(filename)
         LOG.info('Wrote exported CSV to %s' % filename)
 
@@ -2856,7 +2862,8 @@ class ChirpMemEdit(common.ChirpEditor, common.ChirpSyncEditor):
         rows = self._grid.GetSelectedRows()
         if len(rows) <= 1 and or_all:
             rows = list(range(self._grid.GetNumberRows()))
-        return [self._memory_cache[r] for r in rows]
+        return [self._memory_cache[r] for r in rows
+                if r in self._memory_cache]
 
     def export_to_file(self, filename):
         with common.expose_logs(logging.WARNING, 'chirp',
