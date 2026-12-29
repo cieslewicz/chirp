@@ -193,7 +193,7 @@ class IC9xRadio(icf.IcomLiveRadio):
         try:
             mem = ic9x_ll.get_memory(self.pipe, self.vfo, number)
         except errors.InvalidMemoryLocation:
-            mem = chirp_common.Memory()
+            mem = ic9x_ll.IC9xMemory()
             mem.number = number
             if number < self._upper:
                 mem.empty = True
